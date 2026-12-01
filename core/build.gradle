@@ -1,0 +1,15 @@
+plugins {
+    id 'java-library'
+}
+
+// Java 8 bytecode: the same core runs on Android
+tasks.withType(JavaCompile).configureEach { options.release = 8 }
+
+dependencies {
+    api project(':compat')
+    // android.os.Build: the stand-in at compile time; the desktop launcher ships it, Android has the real class
+    compileOnly project(':compat-desktop')
+    api "com.badlogicgames.gdx:gdx:$gdxVersion"
+    // gamepads (owner approved 2026-11-11, ~3.4 MB with the desktop part)
+    api "com.badlogicgames.gdx-controllers:gdx-controllers-core:$gdxControllersVersion"
+}

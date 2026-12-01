@@ -1,0 +1,10 @@
+# Build output and caches
+build/
+.gradle/
+**/build/
+# Machine-specific (Android SDK location)
+local.properties
+# IDE
+.idea/
+*.iml
+.vscode/

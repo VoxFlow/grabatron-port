@@ -1,0 +1,75 @@
+plugins {
+    id 'application'
+}
+
+tasks.withType(JavaCompile).configureEach { options.release = 17 }
+
+dependencies {
+    implementation project(':core')
+    implementation project(':compat-desktop')
+    implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
+    implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
+    implementation "com.badlogicgames.gdx-controllers:gdx-controllers-desktop:$gdxControllersVersion"
+}
+
+application {
+    mainClass = 'com.fgol.port.desktop.DesktopLauncher'
+}
+
+// The Windows start script listed all ~60 jars (natives for every platform): over cmd's 8,191-character line limit,
+// so lwjgl3.bat failed with "The input line is too long" (2026-11-12 audit). A wildcard classpath (Java 6+) fixes it;
+// the Unix script is changed the same way for consistency.
+tasks.named('startScripts', CreateStartScripts) {
+    doLast {
+        windowsScript.text = windowsScript.text.replaceAll(/(?m)^set CLASSPATH=.*$/, 'set CLASSPATH=%APP_HOME%\\\\lib\\\\*')
+        unixScript.text = unixScript.text.replaceAll(/(?m)^CLASSPATH=.*$/, 'CLASSPATH=\\$APP_HOME/lib/*')
+    }
+}
+
+// Windows .exe: `gradlew :lwjgl3:packageExe` -> lwjgl3/build/dist/Grabatron/Grabatron.exe, a folder with its own Java
+// runtime (jpackage, part of the JDK; no download; modules from jdeps) and the game assets in app/assets. Copy the whole Grabatron folder.
+def jpackageInput = layout.buildDirectory.dir('jpackage/input')
+tasks.register('packageExeInput', Sync) {
+    dependsOn 'installDist'
+    from(layout.buildDirectory.dir('install/lwjgl3/lib')) { exclude '*natives-macos*', '*natives-linux*' }
+    from("${rootProject.projectDir}/assets") { into 'assets'; include 'raw/**', 'hd/**', 'icon/**', 'splash/**' }
+    into jpackageInput
+}
+tasks.register('packageExe', Exec) {
+    dependsOn 'packageExeInput'
+    def dist = layout.buildDirectory.dir('dist').get().asFile
+    def ico = layout.buildDirectory.file('jpackage/Grabatron.ico').get().asFile
+    def jpackage = "${System.getProperty('java.home')}/bin/jpackage"
+    def iconTool = "${rootProject.projectDir}/tools/win_icon.ps1"
+    def png = "${rootProject.projectDir}/assets/icon/ic.png"
+    def runIconTool = { String... extra ->
+        def cmd = ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', iconTool, '-Png', png] + extra.toList()
+        def p = new ProcessBuilder(cmd.collect { it.toString() }).redirectErrorStream(true).start()
+        def out = p.inputStream.text
+        if (p.waitFor() != 0) throw new GradleException("win_icon.ps1 failed:\n" + out)
+        println out.trim()
+    }
+    doFirst {
+        project.delete(new File(dist, 'Grabatron'))
+        // multi-size ICO (16..72 px) from the original 2012 launcher PNG
+        runIconTool('-Ico', ico.absolutePath)
+    }
+    doLast {
+        // the same icon as "GLFW_ICON" in the exe: the window class icon GLFW uses (taskbar); see tools/win_icon.ps1
+        runIconTool('-Exe', new File(dist, 'Grabatron/Grabatron.exe').absolutePath)
+    }
+    commandLine jpackage, '--type', 'app-image', '--name', 'Grabatron', '--app-version', '1.5.5',
+            '--input', jpackageInput.get().asFile.absolutePath, '--main-jar', 'lwjgl3.jar',
+            '--main-class', 'com.fgol.port.desktop.DesktopLauncher', '--add-modules', 'java.base,java.desktop,jdk.unsupported', '--icon', ico.absolutePath,
+            '--description', 'Grabatron 1.5.5 port (libGDX)', '--dest', dist.absolutePath
+}
+
+// Development run: the game assets in the source tree (assets/raw = Android 1.5.5 res/raw, assets/hd = iOS 1.5.7 HD).
+tasks.named('run', JavaExec) {
+    workingDir = rootProject.projectDir
+    def raw = file("${rootProject.projectDir}/assets/raw")
+    args = ['--res', raw.absolutePath]
+    if (System.getProperty('os.name').toLowerCase().contains('mac')) {
+        jvmArgs '-XstartOnFirstThread'
+    }
+}

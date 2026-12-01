@@ -1,0 +1,79 @@
+# Grabatron for modern Android and Windows
+
+**Grabatron** (Future Games of London, 2012) running on current Android devices and on Windows. This is a port of the
+Android version 1.5.5 to libGDX: the original game, with a new layer for graphics, sound, input and saves.
+
+Grabatron and all of its art, music and sounds belong to Future Games of London. This is a private, non-commercial
+preservation project and is not affiliated with FGOL.
+
+The main goal is a faithful game that works on modern Android. The Windows version is playable, but its controls are a
+first draft (see [PC controls](#pc-controls)).
+
+## Download and install
+Get the files from the [Releases](../../releases) page.
+
+**Android** (5.0 or newer; 64-bit-only devices supported): `Grabatron-1.5.5-port.1-android.apk`.
+- Install the APK. It installs beside the original game if you still have it.
+- Pick **TILT** or **TOUCH** controls on first start, as in the original.
+
+**Windows** (10/11, 64-bit): `Grabatron-1.5.5-port.1-windows-x64.zip`.
+- Unzip it and run `Grabatron\Grabatron.exe`. Nothing else needs installing.
+- Keep the whole `Grabatron` folder together; the .exe alone does not run.
+
+## What's different from the 2012 release
+- Sharper graphics: the HD textures from the iOS version, where they show the same art. Set `hd=false` in
+  `graphics.properties` (next to your saves) for the original look.
+- Sound behaves as in the iOS version.
+- Facebook, ads, analytics and real-money purchases are gone. The weapon, a paid item in the original, is bought with
+  the crystals you collect; the crystal packs show "not available".
+- Saves: Android keeps them in the app's own storage. On Windows they are in `%APPDATA%\Grabatron`.
+
+## PC controls
+**A note from the developer:** I haven't come up with a good PC control scheme yet. My focus is making the modern
+Android port work, so these PC controls are a first draft: playable, but not final. Suggestions for a better scheme are
+welcome. Some ideas are listed below.
+
+On the game's "Choose Controls" screen, pick **TILT**. On PC that means the keyboard or gamepad flies the ship; nothing
+is tilted. **TOUCH** is meant for touch screens: it flies with an on-screen joystick dragged by the mouse, and the
+keyboard and gamepad stick don't fly in that mode.
+
+| Action | Keyboard + mouse | Gamepad |
+|---|---|---|
+| Fly | WASD or arrow keys (hold **Shift** to fly slowly for precise grabs) | left stick or d-pad |
+| Claw down / up | hold / release the **left mouse button** (anywhere on screen) or **Space** | hold A or the right trigger |
+| Swing / throw what you hold | flick the mouse while holding the button, release mid-flick | right stick while holding |
+| Weapon | **right mouse button** or **F** (the claw lets go first if it is down) | right bumper |
+| Pause / back | Esc or Backspace | B or Start |
+| Fullscreen | F11 or Alt+Enter | |
+
+You can change the keys, sensitivity, slow speed, throw strength, gamepad dead zone and rumble in
+`%APPDATA%\Grabatron\controls.properties`.
+
+### Why this game is tricky on PC
+On a phone you play with two inputs at once: tilting flies the ship, and one finger works the claw. A quick swipe of
+that finger swings and throws what you're holding. A PC has no tilt, and one mouse can't both fly and flick without the
+two getting in each other's way. So on PC the keyboard flies and the mouse works the claw.
+
+### Ideas for better PC controls
+1. **Gamepad first:** an analog stick is the closest thing to tilting, and the right stick makes a natural throw.
+2. **Throwing from the keyboard:** a throw key plus a direction, so the whole game can be played without a mouse.
+3. **A mouse-only option:** drag to fly like the phone's on-screen joystick, right button for the claw.
+4. **Gentler aimed throws:** almost any mouse flick reaches full power now; a curve would let soft tosses stay soft.
+5. **Weapon without dropping your catch:** fire after the claw lets go instead of dropping what you carry.
+6. **An in-game controls screen** for changing keys, instead of editing a file.
+7. **On-screen hints** for the PC keys at the start of the first level.
+
+Already tried and dropped: flying toward the mouse cursor (it fights the flick used for throwing) and a click-to-lock
+claw (holding and releasing feels more natural).
+
+## Building from source
+Needs JDK 17 or newer. For Android, also the Android SDK (`sdk.dir=...` in a `local.properties` file).
+```
+.\gradlew.bat :lwjgl3:run                 # play on Windows from the source
+.\gradlew.bat :lwjgl3:packageExe          # Windows folder with Grabatron.exe (lwjgl3\build\dist\Grabatron)
+.\gradlew.bat :android:assembleDebug      # Android debug APK
+```
+`assets/` holds the game data the build packs in: the original Android 1.5.5 files and the iOS HD textures.
+
+## Credits
+Grabatron by Future Games of London (2012). Port built with [libGDX](https://libgdx.com/).

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Grabatron port (libGDX). Permissions: the original's VIBRATE only (WAKE_LOCK is replaced by FLAG_KEEP_SCREEN_ON;
+     INTERNET, accounts, phone state, billing and storage served the dropped ad / analytics / billing SDKs). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+    <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application
+        android:allowBackup="true"
+        android:enableOnBackInvokedCallback="false"
+        android:appCategory="game"
+        android:icon="@drawable/ic_launcher"
+        android:isGame="true"
+        android:label="Grabatron"
+        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <!-- Android 16 opt-outs (target SDK 36; owner decision 2026-11-30). Both stop working for apps that target SDK 37.
+             enableOnBackInvokedCallback="false" (above): Back stays a KEYCODE_BACK key event, which the game reads as
+             its Back / pause key (65536), instead of the predictive-back gesture.
+             PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY: keeps the landscape lock and fixed size on screens >= 600dp
+             (tablets, foldables); the game sizes its view from the screen shape and was made for landscape only. -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
+        <activity
+            android:name="com.fgol.port.android.AndroidLauncher"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
+            android:exported="true"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

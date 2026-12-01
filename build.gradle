@@ -1,0 +1,16 @@
+// Pinned versions (reproducible builds). libGDX 1.14.2 from Maven Central, approved by the owner 2026-11-11.
+ext {
+    gdxVersion = '1.14.2'
+    gdxControllersVersion = '2.2.4'
+}
+
+subprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-Xlint:none', '-nowarn']
+    }
+}

@@ -1,0 +1,122 @@
+plugins {
+    id 'com.android.application' version '9.3.2'
+}
+
+// Game assets live in the source tree (owner decision 2026-11-12): assets/raw = the Android 1.5.5 res/raw files,
+// assets/hd = the iOS 1.5.7 HD textures, atlas indexes and the HD frame map, assets/icon = the launcher icon.
+def gameAssets = rootProject.file('assets')
+
+def abis = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64']
+abis.each { abi -> configurations.create("gdxNatives_${abi.replace('-', '_')}") }
+
+dependencies {
+    implementation project(':core')
+    implementation "com.badlogicgames.gdx:gdx-backend-android:$gdxVersion"
+    abis.each { abi ->
+        add("gdxNatives_${abi.replace('-', '_')}", "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-$abi")
+    }
+}
+
+// libGDX native libraries (libgdx.so per ABI) from the natives jars
+def copyNatives = tasks.register('copyGdxNatives', Sync) {
+    into layout.buildDirectory.dir('gdx-natives')
+    abis.each { abi ->
+        def cfg = configurations.getByName("gdxNatives_${abi.replace('-', '_')}")
+        from({ cfg.collect { zipTree(it) } }) {
+            include '*.so'
+            into abi
+        }
+    }
+}
+
+// assets/raw and assets/hd -> APK assets raw/ and hd/; the launcher icon -> res/drawable
+def copyOriginalAssets = tasks.register('copyOriginalAssets', Sync) {
+    from(new File(gameAssets, 'raw')) { into 'raw' }
+    from(new File(gameAssets, 'splash')) { into 'splash' } // the original's res/drawable/splash.png (FgolSplash)
+    from(new File(gameAssets, 'hd')) {
+        into 'hd'
+        // the packager would decompress *.gz assets and drop the extension (150 MB raw in the APK); keep them gzip
+        rename { String n -> n.endsWith('.pvr.gz') ? n.substring(0, n.length() - 7) + '.pvrgz' : n }
+    }
+    into layout.buildDirectory.dir('original-assets')
+}
+def copyOriginalIcon = tasks.register('copyOriginalIcon', Sync) {
+    from(new File(gameAssets, 'icon/ic.png')) {
+        rename { 'ic_launcher.png' }
+        into 'drawable'
+    }
+    into layout.buildDirectory.dir('original-res')
+}
+
+android {
+    namespace = 'com.fgol.port.android'
+    compileSdk = 36
+
+    defaultConfig {
+        // Not the original package name (com.fgol.grabatron1): the port installs beside the original and does not
+        // claim the developer's store identity.
+        applicationId = 'org.grabatronport'
+        minSdk = 21
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.5.5-port.1'
+        ndk {
+            abiFilters += abis
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+
+    sourceSets {
+        main {
+            // plain directories (AGP refuses providers here); the copy tasks run before preBuild
+            jniLibs.srcDir(layout.buildDirectory.dir('gdx-natives').get().asFile)
+            assets.srcDir(layout.buildDirectory.dir('original-assets').get().asFile)
+            res.srcDir(layout.buildDirectory.dir('original-res').get().asFile)
+        }
+    }
+
+    androidResources {
+        // SoundPool / MediaPlayer read sounds through AssetFileDescriptor, which needs them stored uncompressed.
+        // The game's own files too (pvr, gif, dds, bin, idx): the game reads them synchronously while it plays, and
+        // inflating them on the fly made 30-280 ms frames on the tablet (2026-11-12); same bytes, about 14 MB more APK.
+        // pvrgz: the HD pages, already gzip.
+        noCompress += ['ogg', 'pvr', 'gif', 'dds', 'bin', 'idx', 'pvrgz']
+    }
+
+    // Release signing: Grabatron\Signing\keystore.properties + the .jks beside it (outside Port\, never in git; created
+    // 2026-11-30). Without that file the release APK is built unsigned.
+    def signingProps = rootProject.file('../Signing/keystore.properties')
+    signingConfigs {
+        if (signingProps.isFile()) {
+            release {
+                def p = new Properties()
+                signingProps.withInputStream { p.load(it) }
+                storeFile = new File(signingProps.parentFile, p.getProperty('storeFile'))
+                storePassword = p.getProperty('storePassword')
+                keyAlias = p.getProperty('keyAlias')
+                keyPassword = p.getProperty('keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+            if (signingProps.isFile()) signingConfig = signingConfigs.release
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
+    }
+}
+
+tasks.named('preBuild') {
+    dependsOn copyNatives, copyOriginalAssets, copyOriginalIcon
+}

@@ -1,0 +1,24 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'grabatron-port'
+
+// compat         : stubs for dead third-party SDK classes the game references (AdColony, Facebook); all platforms
+// compat-desktop : android.os.Build stand-in; desktop only (Android has the real class)
+// core           : recovered game + lib code, the platform layer, and its libGDX backends
+// lwjgl3         : Windows / Linux / macOS launcher
+// android        : Android launcher (needs the Android SDK; skipped when none is configured)
+include 'compat', 'compat-desktop', 'core', 'lwjgl3'
+
+def sdkConfigured = System.getenv('ANDROID_HOME') != null || System.getenv('ANDROID_SDK_ROOT') != null ||
+        new File(settingsDir, 'local.properties').with { it.isFile() && it.text.contains('sdk.dir') }
+if (sdkConfigured) {
+    include 'android'
+} else {
+    println 'Android SDK not configured (ANDROID_HOME or local.properties sdk.dir): the android module is skipped.'
+}
