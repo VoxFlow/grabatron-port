@@ -27,6 +27,9 @@ Get the files from the [Releases](../../releases) page.
 - Facebook, ads, analytics and real-money purchases are gone. The weapon, a paid item in the original, is bought with
   the crystals you collect; the crystal packs show "not available".
 - Saves: Android keeps them in the app's own storage. On Windows they are in `%APPDATA%\Grabatron`.
+- One bug of the original is fixed: in very busy moments (lots of explosions, smoke and crystals at once) some
+  particles turned into black squares, because the 2012 engine ran out of room for blend changes in a frame. The
+  original 1.5.5 shows the same squares; this version doesn't. Nothing else about the game changes.
 
 ## PC controls
 **A note from the developer:** I haven't come up with a good PC control scheme yet. My focus is making the modern
@@ -40,14 +43,20 @@ keyboard and gamepad stick don't fly in that mode.
 | Action | Keyboard + mouse | Gamepad |
 |---|---|---|
 | Fly | WASD or arrow keys (hold **Shift** to fly slowly for precise grabs) | left stick or d-pad |
-| Claw down / up | hold / release the **left mouse button** (anywhere on screen) or **Space** | hold A or the right trigger |
-| Swing / throw what you hold | flick the mouse while holding the button, release mid-flick | right stick while holding |
+| Claw down / up | hold / release the **left mouse button** (anywhere on screen) or **Space**; a quick click drops the claw all the way and it comes back a moment later, as a tap does on the phone | hold A or the right trigger |
+| Swing / throw what you hold | flick the mouse while holding the button, release mid-flick: one hold-and-release throws (the phone needed a second tap) | right stick while holding |
 | Weapon | **right mouse button** or **F** (the claw lets go first if it is down) | right bumper |
 | Pause / back | Esc or Backspace | B or Start |
-| Windowed fullscreen / window | F11 or Alt+Enter (the game starts in windowed fullscreen, or in a window if that's what you used last) | |
+| Windowed fullscreen / window | F11 or Alt+Enter (the game starts in windowed fullscreen, or in a window if that's what you used last; the window keeps your screen's shape when you resize it) | |
+
+In gameplay the mouse cursor is a large lime crosshair, shown also while you hold the claw.
 
 You can change the keys, sensitivity, slow speed, throw strength, gamepad dead zone and rumble in
 `%APPDATA%\Grabatron\controls.properties`.
+
+**For testing** (off by default): `debug.keys=true` in `controls.properties` enables F5 (blue shield power-up at the
+ship), F6 (ultimate power-up), F7 (blue crystal), F8 (HD textures on / off) and F9 (saves a screenshot and a list of
+what was drawn to `%APPDATA%\Grabatron\debug`).
 
 ### Why this game is tricky on PC
 On a phone you play with two inputs at once: tilting flies the ship, and one finger works the claw. A quick swipe of
