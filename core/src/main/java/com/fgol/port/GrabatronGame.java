@@ -55,7 +55,14 @@ public class GrabatronGame extends ApplicationAdapter {
         Host.saveDir = saveDir;
         setUpHd();
         SoundBank.backend = new GdxSoundBackend();
-        CrystalStore.install(); // owner decision 2026-11-11 (COMPAT_DEBT D4a); CrystalStore.enabled = false for the shipped behaviour
+        // owner decisions 2026-11-11 + 2026-12-01 (COMPAT_DEBT D4a); CrystalStore.enabled = false for the shipped behaviour.
+        // Free crystal packs: freeCrystalPacks in <saves>/game.properties; test mode keeps them off (tapes stay comparable).
+        if (test != null) CrystalStore.install(); else CrystalStore.install(saveDir);
+        // before the game starts, so the shipped clock never mixes two time bases
+        if (test == null && readBool(saveDir, "fixedStep", true)) {
+            stepper = new FixedStepper(); // COMPAT_DEBT D12: fixed 60 Hz game steps (fixedStep=false: one per frame)
+            Host.clock = stepper;
+        }
         Host.iosAudio = true; // owner decision 2026-11-12 (COMPAT_DEBT D8): iOS 1.5.7 audio behaviour
         renderer = new GdxRenderer();
         fgolImage.uploadListener = renderer;
@@ -96,6 +103,15 @@ public class GrabatronGame extends ApplicationAdapter {
     /** Host.finishedLoading(): the game view takes over. */
     private void finishCreate() {
         started = true;
+        if (test == null) {
+            // COMPAT_DEBT D12: frame pacing watch (pacing.log in the save folder); test mode's clock is frame-locked
+            com.fgol.platform.system.FrameMonitor.refreshSource = new com.fgol.platform.system.FrameMonitor.RefreshSource() {
+                public int refreshHz() { return Gdx.graphics.getDisplayMode().refreshRate; }
+            };
+            com.fgol.platform.system.FrameMonitor.showOverlay = readShowFps(saveDir);
+            com.fgol.platform.system.FrameMonitor.fixedSteps = stepper != null;
+            com.fgol.platform.system.FrameMonitor.start(saveDir);
+        }
         if (platformInput != null) {
             // Android: the launcher's touch / key adapter and Host.services (no PC control schemes)
             Gdx.input.setInputProcessor(platformInput);
@@ -226,17 +242,37 @@ public class GrabatronGame extends ApplicationAdapter {
         }
         long perfT0 = com.fgol.platform.system.Perf.enabled ? System.nanoTime() : 0L, perfT1 = 0L, perfT2 = 0L;
         if (com.fgol.platform.system.Perf.enabled) com.fgol.platform.system.Perf.beginFrame();
-        if (test != null) {
-            test.beforeFrame(this);
-        } else if (input != null) {
-            input.update();
+        if (stepper == null) {
+            // test mode or fixedStep=false: one game step per presented frame (the shipped loop)
+            if (test != null) {
+                test.beforeFrame(this);
+            } else if (input != null) {
+                input.update();
+            }
+            if (Host.hasFocus) {
+                host.processInternal();
+                com.fgol.platform.system.FrameMonitor.step();
+                if (com.fgol.platform.system.Perf.enabled) perfT1 = System.nanoTime();
+                glGraphics.setCanvas(null);
+                fgolCanvas.instance.paint(g);
+            }
+        } else if (!Host.hasFocus) {
+            stepper.reset(); // no catching up after focus returns
+        } else {
+            // COMPAT_DEBT D12: the game's input, logic and paint in fixed 60 Hz steps; the last step's draw list is
+            // presented at the display rate (0 or 1 step per frame above 60 Hz)
+            int n = stepper.plan(System.nanoTime());
+            for (int i = 0; i < n && Host.hasFocus; i++) {
+                if (input != null) input.update(); // PC controls per step: a release and the next press never share a step
+                stepper.beginStep(i);
+                host.processInternal();
+                com.fgol.platform.system.FrameMonitor.step();
+                if (com.fgol.platform.system.Perf.enabled) perfT1 = System.nanoTime();
+                glGraphics.setCanvas(null);
+                fgolCanvas.instance.paint(g);
+            }
         }
-        if (Host.hasFocus) {
-            host.processInternal();
-            if (com.fgol.platform.system.Perf.enabled) perfT1 = System.nanoTime();
-            glGraphics.setCanvas(null);
-            fgolCanvas.instance.paint(g);
-        }
+        if (Host.hasFocus) com.fgol.platform.system.FrameMonitor.frame();
         if (com.fgol.platform.system.Perf.enabled) {
             if (perfT1 == 0L) perfT1 = System.nanoTime();
             perfT2 = System.nanoTime();
@@ -260,6 +296,7 @@ public class GrabatronGame extends ApplicationAdapter {
         }
         drawPadCursor();
         drawSoftCrosshair();
+        drawFrameReadout();
         if (snapshotRequested) { // DEBUG_ONLY (debug keys, F9)
             snapshotRequested = false;
             String name = DebugSnapshot.write(saveDir, glGraphics.drawList, renderer);
@@ -271,6 +308,53 @@ public class GrabatronGame extends ApplicationAdapter {
         if (Host.exitRequested) {
             Gdx.app.exit();
         }
+    }
+
+    /** game.properties showFps=true: the frame-rate readout on screen (FrameMonitor, COMPAT_DEBT D12). */
+    /** Fixed 60 Hz game steps (COMPAT_DEBT D12); null in test mode or with fixedStep=false. */
+    private FixedStepper stepper;
+
+    static boolean readShowFps(java.io.File dir) {
+        return readBool(dir, "showFps", false);
+    }
+
+    /** A true/false setting from game.properties in the save folder. */
+    static boolean readBool(java.io.File dir, String key, boolean dflt) {
+        java.util.Properties p = new java.util.Properties();
+        java.io.File f = new java.io.File(dir, "game.properties");
+        if (f.isFile()) {
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                p.load(in);
+            } catch (Exception e) {
+                System.err.println("game.properties: " + e);
+            }
+        }
+        String v = p.getProperty(key);
+        return v == null ? dflt : Boolean.parseBoolean(v.trim());
+    }
+
+    private com.badlogic.gdx.graphics.g2d.BitmapFont readoutFont;
+    private com.badlogic.gdx.graphics.g2d.SpriteBatch readoutBatch;
+
+    /** The frame-rate readout (top left, window pixels) while FrameMonitor.showOverlay is on. */
+    private void drawFrameReadout() {
+        if (!com.fgol.platform.system.FrameMonitor.showOverlay || test != null) return;
+        String t = com.fgol.platform.system.FrameMonitor.summary();
+        if (t.isEmpty()) t = "measuring...";
+        if (readoutFont == null) {
+            readoutFont = new com.badlogic.gdx.graphics.g2d.BitmapFont(); // libGDX's built-in font
+            readoutFont.getData().setScale(Math.max(1f, Gdx.graphics.getHeight() / 540f));
+            readoutBatch = new com.badlogic.gdx.graphics.g2d.SpriteBatch();
+        }
+        int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+        Gdx.gl.glViewport(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
+        readoutBatch.getProjectionMatrix().setToOrtho2D(0, 0, w, h);
+        readoutBatch.begin();
+        readoutFont.setColor(0f, 0f, 0f, 1f);
+        readoutFont.draw(readoutBatch, t, 9, h - 7);
+        readoutFont.setColor(0.4f, 1f, 0.2f, 1f);
+        readoutFont.draw(readoutBatch, t, 8, h - 6);
+        readoutBatch.end();
     }
 
     /** PC adapter overlay: the gamepad's menu cursor (a ring), drawn on top of the game's frame. */
@@ -322,6 +406,7 @@ public class GrabatronGame extends ApplicationAdapter {
         host.resume();
         Host.applicationPaused = false;
         Host.hasFocus = true;
+        if (stepper != null) stepper.reset();
     }
 
     @Override

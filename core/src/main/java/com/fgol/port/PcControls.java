@@ -365,6 +365,10 @@ public final class PcControls extends InputAdapter {
                 return true;
             }
             if (k == Input.Keys.F9) { game.snapshotRequested = true; return true; } // DebugSnapshot after this frame
+            if (k == Input.Keys.F10) { // frame-rate readout on / off (FrameMonitor, COMPAT_DEBT D12)
+                com.fgol.platform.system.FrameMonitor.showOverlay = !com.fgol.platform.system.FrameMonitor.showOverlay;
+                return true;
+            }
         }
         if (PcSettings.contains(s.keyClaw, k) && PcBridge.inGameplay()) {
             keyClaw = true;

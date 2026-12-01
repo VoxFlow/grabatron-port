@@ -103,6 +103,7 @@ public final class TestDriver {
                     com.fgol.game.DebugBridge.spawnEffectAtPlayer(Integer.parseInt(e[2]), Integer.parseInt(e[3]));
                     break;
                 }
+                case "freepacks": com.fgol.game.CrystalStore.freePacks = e[2].equals("1"); break; // DEBUG_ONLY: free crystal packs on/off (test mode starts off)
                 case "pause": game.pause(); break;
                 case "resume": game.resume(); break;
                 default: break; // reboot is harness-only

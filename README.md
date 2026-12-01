@@ -12,11 +12,11 @@ first draft (see [PC controls](#pc-controls)).
 ## Download and install
 Get the files from the [Releases](../../releases) page.
 
-**Android** (5.0 or newer; 64-bit-only devices supported): `Grabatron-1.5.5-port.1-android.apk`.
+**Android** (5.0 or newer; 64-bit-only devices supported): `Grabatron-1.5.5-port.2-android.apk`.
 - Install the APK. It installs beside the original game if you still have it.
 - Pick **TILT** or **TOUCH** controls on first start, as in the original.
 
-**Windows** (10/11, 64-bit): `Grabatron-1.5.5-port.1-windows-x64.zip`.
+**Windows** (10/11, 64-bit): `Grabatron-1.5.5-port.2-windows-x64.zip`.
 - Unzip it and run `Grabatron\Grabatron.exe`. Nothing else needs installing.
 - Keep the whole `Grabatron` folder together; the .exe alone does not run.
 
@@ -25,7 +25,10 @@ Get the files from the [Releases](../../releases) page.
   `graphics.properties` (next to your saves) for the original look.
 - Sound behaves as in the iOS version.
 - Facebook, ads, analytics and real-money purchases are gone. The weapon, a paid item in the original, is bought with
-  the crystals you collect; the crystal packs show "not available".
+  the crystals you collect. The crystal packs in **GET CRYSTALS** are free: tap one to get its crystals, as often as you
+  like, up to 9,999,999 crystals. Set `freeCrystalPacks=false` in `game.properties` (next to your saves) to turn that off.
+- High refresh rate screens (90, 120, 144 Hz and up): the picture updates at your screen's rate, while the game itself
+  runs at the 60 steps per second it was made for, so it plays the same on every screen.
 - Saves: Android keeps them in the app's own storage. On Windows they are in `%APPDATA%\Grabatron`.
 - One bug of the original is fixed: in very busy moments (lots of explosions, smoke and crystals at once) some
   particles turned into black squares, because the 2012 engine ran out of room for blend changes in a frame. The
@@ -55,8 +58,8 @@ You can change the keys, sensitivity, slow speed, throw strength, gamepad dead z
 `%APPDATA%\Grabatron\controls.properties`.
 
 **For testing** (off by default): `debug.keys=true` in `controls.properties` enables F5 (blue shield power-up at the
-ship), F6 (ultimate power-up), F7 (blue crystal), F8 (HD textures on / off) and F9 (saves a screenshot and a list of
-what was drawn to `%APPDATA%\Grabatron\debug`).
+ship), F6 (ultimate power-up), F7 (blue crystal), F8 (HD textures on / off), F9 (saves a screenshot and a list of
+what was drawn to `%APPDATA%\Grabatron\debug`) and F10 (frame rate on screen; also `showFps=true` in `game.properties`).
 
 ### Why this game is tricky on PC
 On a phone you play with two inputs at once: tilting flies the ship, and one finger works the claw. A quick swipe of

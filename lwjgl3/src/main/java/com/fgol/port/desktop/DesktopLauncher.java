@@ -12,6 +12,7 @@ import java.io.File;
  *   --size WxH      open in a window of that size this time (default: the saved window mode, WindowMode: windowed
  *                   fullscreen first, or a 960x640 window, the original's 3:2 shape at 2x)
  *   --hd on|off     HD textures (default: graphics.properties in the save folder; Port/HD_MODE.md)
+ *   --fps N         DEBUG: vsync off, present N frames per second (tests the fixed 60 Hz game steps on any monitor)
  *   --res defaults to assets/raw in the working folder (the source tree ships the assets)
  */
 public class DesktopLauncher {
@@ -20,6 +21,7 @@ public class DesktopLauncher {
         String shots = null;
         int exitAfter = -1;
         long step = 0;
+        int forceFps = 0; // DEBUG_ONLY --fps N: vsync off, present N frames/s (tests the fixed 60 Hz steps, COMPAT_DEBT D12)
         int w = 960, h = 640;
         Boolean hd = null;
         boolean hdPairs = false, sizeGiven = false;
@@ -42,6 +44,7 @@ public class DesktopLauncher {
                 case "--shot-dir": shotDir = new File(args[i + 1]); break;
                 case "--exit-after": exitAfter = Integer.parseInt(args[i + 1]); break;
                 case "--step": step = Long.parseLong(args[i + 1]); break;
+                case "--fps": forceFps = Integer.parseInt(args[i + 1]); break;
                 default: throw new IllegalArgumentException("unknown option " + args[i]);
             }
         }
@@ -61,8 +64,15 @@ public class DesktopLauncher {
         config.setTitle("Grabatron");
         File icon = new File(res.getAbsoluteFile().getParentFile(), "icon/ic.png"); // the original 2012 launcher icon
         if (icon.isFile()) config.setWindowIcon(com.badlogic.gdx.Files.FileType.Absolute, icon.getAbsolutePath());
+        // Frame rate (COMPAT_DEBT D12, owner rule 2026-12-01: the display's refresh rate): vsync paces the frames; the
+        // limiter is only a backstop for a driver that ignores vsync, at the fastest connected monitor's rate + 1
+        // (it must not interfere with vsync on any monitor the window may move to).
         config.useVsync(true);
-        config.setForegroundFPS(60);
+        config.setForegroundFPS(maxMonitorRefresh() + 1);
+        if (forceFps > 0) { // DEBUG_ONLY: simulate a display of forceFps Hz on any monitor
+            config.useVsync(false);
+            config.setForegroundFPS(forceFps);
+        }
         config.setPauseWhenMinimized(true);
         boolean testMode = tape != null || shots != null || exitAfter >= 0 || step > 0;
         // windowed fullscreen by default; F11 / Alt+Enter switch and the choice is kept (not in test mode or with --size)
@@ -94,5 +104,18 @@ public class DesktopLauncher {
             config.setForegroundFPS(0); // test mode: as fast as possible, the clock is frame-locked anyway
         }
         new Lwjgl3Application(game, config);
+    }
+
+    /** The highest refresh rate among the connected monitors (60 if none can be read). */
+    static int maxMonitorRefresh() {
+        int best = 0;
+        try {
+            for (com.badlogic.gdx.Graphics.Monitor m : Lwjgl3ApplicationConfiguration.getMonitors()) {
+                best = Math.max(best, Lwjgl3ApplicationConfiguration.getDisplayMode(m).refreshRate);
+            }
+        } catch (Exception e) {
+            System.err.println("monitor refresh: " + e);
+        }
+        return best > 0 ? best : 60;
     }
 }

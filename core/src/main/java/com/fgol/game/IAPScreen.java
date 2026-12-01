@@ -149,6 +149,7 @@ public class IAPScreen extends CellLayout implements ControlHandler {
         g.setColor(-16777216);
         g.fillRect(0, (this.cellClipRect[2][0].y0 + this.cellClipRect[2][0].h) - (lineHeight / 2), this.clipRect.w, lineHeight);
         super.paint(g);
+        CrystalStore.paintFreeLabels(g); // PORT (COMPAT_DEBT D4a, owner decision 2026-12-01): "FREE" over the crystal packs
         this.effects.process();
         this.effects.paint(g, 2);
     }

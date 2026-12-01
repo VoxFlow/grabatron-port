@@ -100,8 +100,34 @@ public class AndroidLauncher extends AndroidApplication {
         GrabatronGame game = new GrabatronGame(null, getFilesDir()); // saves where Activity.openFileOutput put them
         game.platformInput = new AndroidTouchInput(game);
         initialize(game, config);
+        requestHighestRefresh();
         Gdx.input.setCatchKey(Input.Keys.BACK, true);
         Gdx.input.setCatchKey(Input.Keys.MENU, true);
+    }
+
+    /**
+     * COMPAT_DEBT D12 (owner rule 2026-12-01: run at the display's refresh rate): ask for the display mode with the highest
+     * refresh rate at the current resolution (Android 6+). Without it many phones hold an app at 60 Hz. The system may still
+     * lower it (battery saver, heat); FrameMonitor logs what was actually delivered.
+     */
+    private void requestHighestRefresh() {
+        if (android.os.Build.VERSION.SDK_INT < 23) return;
+        try {
+            Display d = getWindowManager().getDefaultDisplay();
+            Display.Mode cur = d.getMode(), best = cur;
+            for (Display.Mode m : d.getSupportedModes()) {
+                if (m.getPhysicalWidth() == cur.getPhysicalWidth() && m.getPhysicalHeight() == cur.getPhysicalHeight()
+                        && m.getRefreshRate() > best.getRefreshRate()) {
+                    best = m;
+                }
+            }
+            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.preferredDisplayModeId = best.getModeId();
+            getWindow().setAttributes(lp);
+            System.out.println("pacing: display mode " + best.getPhysicalWidth() + "x" + best.getPhysicalHeight() + " @ " + best.getRefreshRate() + " Hz requested");
+        } catch (Exception e) {
+            System.err.println("pacing: display mode request failed: " + e);
+        }
     }
 
     /** As shipped (Host.checkCrapDevice): the API >= 8 branch. */

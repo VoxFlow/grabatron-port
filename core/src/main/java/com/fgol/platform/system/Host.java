@@ -83,12 +83,15 @@ public abstract class Host {
         hasFocus = true;
     }
 
-    /** PLATFORM_ADAPTER (test mode only): a clock for frame-locked runs; null = the system clock, as shipped. */
+    /** PLATFORM_ADAPTER: a clock for frame-locked test runs and the fixed 60 Hz steps (COMPAT_DEBT D12); null = the system clock, as shipped. */
     public interface Clock {
         long millis();
     }
 
     public static Clock clock = null;
+
+    /** PORT (COMPAT_DEBT D12): frames the shipped clock clamped (shorter than 10 ms / longer than 67 ms), for FrameMonitor. */
+    public static int clampedShort, clampedLong;
 
     private static long now() {
         return clock == null ? System.currentTimeMillis() : clock.millis();
@@ -107,6 +110,8 @@ public abstract class Host {
         }
         lastFrameTime = (int) (time - this.timeLastFrame);
         this.timeLastFrame = time;
+        if (lastFrameTime < 10) clampedShort++; // PORT (COMPAT_DEBT D12): FrameMonitor's count of clamped frames; the clamp
+        else if (lastFrameTime > 67) clampedLong++; // itself is as shipped
         if (lastFrameTime >= 10) {
             i = lastFrameTime > 67 ? 67 : lastFrameTime;
         }
