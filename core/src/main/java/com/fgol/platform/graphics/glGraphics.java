@@ -16,6 +16,14 @@ import java.util.Vector;
  */
 public class glGraphics extends fgolGraphics {
     public static final int cMaxBlendModes = 64;
+    /**
+     * PORT (INTENTIONAL_SHIPPED_BUG_CORRECTION, COMPAT_DEBT D11, owner report 2026-12-01): the shipped pool held 64
+     * BlendMode entries per frame and silently dropped every setBlendMode after the 64th. In busy frames (crystal-trail
+     * rings, rocket smoke and other particles interleaved, about one switch per particle) the remaining particles were
+     * drawn with the wrong blending: additive images, which have black backgrounds (the "_16b" RGB565 pages have no
+     * alpha), became black squares. 1024 entries, as the shipped sprite pools (cMaxSprites / cMaxSpriteExs).
+     */
+    public static final int cPortMaxBlendModes = 1024;
     public static final int cMaxLines = 512;
     public static final int cMaxSpriteExs = 1024;
     public static final int cMaxSprites = 1024;
@@ -57,8 +65,12 @@ public class glGraphics extends fgolGraphics {
         nextLine = 0;
         nextTriangle = 0;
         nextTriangleVertexColoured = 0;
+        debugBlendRequests = 0; // DEBUG_ONLY (TestDriver log)
         nextBlendMode = 0;
     }
+
+    /** DEBUG_ONLY: setBlendMode calls this frame (TestDriver log). */
+    public static int debugBlendRequests;
 
     @Override // com.fgol.platform.graphics.fgolGraphics
     public final void clipRect(int x, int y, int width, int height) {
@@ -286,7 +298,8 @@ public class glGraphics extends fgolGraphics {
 
     @Override // com.fgol.platform.graphics.fgolGraphics
     public void setBlendMode(int blend_mode) {
-        if (nextBlendMode < 64) {
+        debugBlendRequests++;
+        if (nextBlendMode < cPortMaxBlendModes) {
             BlendMode[] blendModeArr = poolBlendModes;
             int i = nextBlendMode;
             nextBlendMode = i + 1;
@@ -312,7 +325,7 @@ public class glGraphics extends fgolGraphics {
         poolLines = new Line2D[512];
         poolTriangles = new Triangle2D[128];
         poolTrianglesVertexColoured = new Triangle2DVertexColoured[128];
-        poolBlendModes = new BlendMode[64];
+        poolBlendModes = new BlendMode[cPortMaxBlendModes];
         for (int i = 0; i < 1024; i++) {
             poolSprites[i] = new Sprite();
         }
@@ -328,7 +341,7 @@ public class glGraphics extends fgolGraphics {
         for (int i5 = 0; i5 < 128; i5++) {
             poolTrianglesVertexColoured[i5] = new Triangle2DVertexColoured();
         }
-        for (int i6 = 0; i6 < 64; i6++) {
+        for (int i6 = 0; i6 < cPortMaxBlendModes; i6++) {
             poolBlendModes[i6] = new BlendMode();
         }
     }
@@ -384,7 +397,7 @@ public class glGraphics extends fgolGraphics {
     }
 
     private static BlendMode getNextBlendMode() {
-        if (nextBlendMode >= 64) {
+        if (nextBlendMode >= cPortMaxBlendModes) {
             return null;
         }
         BlendMode[] blendModeArr = poolBlendModes;

@@ -23,13 +23,11 @@ final class AndroidTouchInput extends InputAdapter {
     }
 
     private int vx(int screenX) {
-        float scaleX = Gdx.graphics.getWidth() / (float) game.getViewWidth();
-        return (int) (screenX / scaleX);
+        return (int) game.toViewX(screenX); // through the fit rectangle (GrabatronGame.resize; whole screen normally)
     }
 
     private int vy(int screenY) {
-        float scaleY = Gdx.graphics.getHeight() / (float) game.getViewHeight();
-        return (int) (screenY / scaleY);
+        return (int) game.toViewY(screenY);
     }
 
     @Override

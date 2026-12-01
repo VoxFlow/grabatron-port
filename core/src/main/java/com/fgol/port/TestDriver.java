@@ -95,6 +95,14 @@ public final class TestDriver {
                     break;
                 }
                 case "log": logState(); break; // DEBUG_ONLY: a state line on this frame
+                // DEBUG_ONLY: effect<TAB>preset<TAB>count  spawns Effects preset particles at the ship (renderer checks)
+                case "abductall": com.fgol.game.DebugBridge.forceAbductAll(true); break;
+                case "blendmem": com.fgol.game.DebugBridge.setAnimSpriteBlendMemory(Integer.parseInt(e[2])); break;
+                case "powerup": com.fgol.game.DebugBridge.powerUp(Integer.parseInt(e[2]), e.length > 3 && e[3].equals("1")); break;
+                case "effect": {
+                    com.fgol.game.DebugBridge.spawnEffectAtPlayer(Integer.parseInt(e[2]), Integer.parseInt(e[3]));
+                    break;
+                }
                 case "pause": game.pause(); break;
                 case "resume": game.resume(); break;
                 default: break; // reboot is harness-only
@@ -120,7 +128,9 @@ public final class TestDriver {
                 pos += " held=" + (Class.forName("com.fgol.game.ObjPlayer").getField("grabbedObj").get(player) != null)
                         + " firstRelease=" + com.fgol.game.PcBridge.firstReleasePending();
                 pos += " chain=" + cs.get(player) + " swipe=" + (gl == null ? "-" : "" + ((Integer) gl.getClass().getField("fpSwipeSpeed").get(gl) >> 16))
-                        + " score=" + (gl == null ? "-" : "" + gl.getClass().getField("playerScore").get(gl));
+                        + " score=" + (gl == null ? "-" : "" + gl.getClass().getField("playerScore").get(gl))
+                        + " blendReq=" + com.fgol.platform.graphics.glGraphics.debugBlendRequests
+                        + " animBlendMem=" + com.fgol.game.DebugBridge.animSpriteBlendMemory();
             }
             System.out.println("frame " + frame + " screen=" + (cont == null ? null : cont.getClass().getSimpleName()) + " player=" + pos
                     + " tilt=" + Host.sensorTilt[0] + "," + Host.sensorTilt[1]);

@@ -9,7 +9,8 @@ import java.io.File;
  * NEW. Windows / Linux / macOS launcher.
  *   --res <dir>     the game's raw resources (default assets/raw in the working folder: the Android 1.5.5 res/raw, part of the source tree)
  *   --saves <dir>   save folder (default: %APPDATA%\Grabatron or ~/.grabatron)
- *   --size WxH      window size (default 960x640, the original's 3:2 shape at 2x)
+ *   --size WxH      open in a window of that size this time (default: the saved window mode, WindowMode: windowed
+ *                   fullscreen first, or a 960x640 window, the original's 3:2 shape at 2x)
  *   --hd on|off     HD textures (default: graphics.properties in the save folder; Port/HD_MODE.md)
  *   --res defaults to assets/raw in the working folder (the source tree ships the assets)
  */
@@ -21,7 +22,7 @@ public class DesktopLauncher {
         long step = 0;
         int w = 960, h = 640;
         Boolean hd = null;
-        boolean hdPairs = false;
+        boolean hdPairs = false, sizeGiven = false;
         for (int i = 0; i + 1 < args.length; i += 2) {
             switch (args[i]) {
                 case "--res": res = new File(args[i + 1]); break;
@@ -32,6 +33,7 @@ public class DesktopLauncher {
                     String[] p = args[i + 1].toLowerCase().split("x");
                     w = Integer.parseInt(p[0]);
                     h = Integer.parseInt(p[1]);
+                    sizeGiven = true;
                     break;
                 }
                 // test mode (com.fgol.port.TestDriver)
@@ -59,13 +61,29 @@ public class DesktopLauncher {
         config.setTitle("Grabatron");
         File icon = new File(res.getAbsoluteFile().getParentFile(), "icon/ic.png"); // the original 2012 launcher icon
         if (icon.isFile()) config.setWindowIcon(com.badlogic.gdx.Files.FileType.Absolute, icon.getAbsolutePath());
-        config.setWindowedMode(w, h);
         config.useVsync(true);
         config.setForegroundFPS(60);
         config.setPauseWhenMinimized(true);
+        boolean testMode = tape != null || shots != null || exitAfter >= 0 || step > 0;
+        // windowed fullscreen by default; F11 / Alt+Enter switch and the choice is kept (not in test mode or with --size)
+        final WindowMode window = new WindowMode(saves, !testMode && !sizeGiven);
+        window.configure(config, w, h);
+        // drag-resizing keeps the window's starting shape (the monitor's on a normal launch), so the game scales evenly
+        // and never gets black bars from a hand-resized window (GrabatronGame.resize fixes the view shape per session)
+        config.setWindowListener(new com.badlogic.gdx.backends.lwjgl3.Lwjgl3WindowAdapter() {
+            @Override
+            public void created(com.badlogic.gdx.backends.lwjgl3.Lwjgl3Window win) {
+                int[] cw = new int[1], ch = new int[1];
+                org.lwjgl.glfw.GLFW.glfwGetWindowSize(win.getWindowHandle(), cw, ch);
+                if (cw[0] > 0 && ch[0] > 0) org.lwjgl.glfw.GLFW.glfwSetWindowAspectRatio(win.getWindowHandle(), cw[0], ch[0]);
+            }
+        });
         GrabatronGame game = new GrabatronGame(res, saves);
         game.hdOverride = hd;
-        if (tape != null || shots != null || exitAfter >= 0 || step > 0) {
+        GrabatronGame.windowToggle = new Runnable() {
+            public void run() { window.toggle(); }
+        };
+        if (testMode) {
             try {
                 game.test = new com.fgol.port.TestDriver(tape, shots, shotDir, exitAfter, step);
                 game.test.hdPairs = hdPairs;

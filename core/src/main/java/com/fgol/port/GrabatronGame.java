@@ -109,15 +109,48 @@ public class GrabatronGame extends ApplicationAdapter {
         resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
     }
 
+    // PORT (PLATFORM_ADAPTER, 2026-12-01): the view size is fixed once the game has laid itself out with it. The game
+    // keeps the width it started with in places a later sizeChanged does not reach (TiledLevel.cfpDisplayWidthMetres is
+    // a static final; screens lay out only when they open), so a window whose shape changes later (window <-> windowed
+    // fullscreen on a monitor of another shape, the user resizing the window) gets the same view scaled to fit, with
+    // black bars, instead of misaligned UI. The original never changed shape: Android kept it landscape at one size.
+    private boolean viewLocked;
+    private int fitX, fitY, fitW = 480, fitH = 320; // where the view is drawn in the window (logical units, y down)
+
     @Override
     public void resize(int width, int height) {
         if (width <= 0 || height <= 0) return;
-        viewWidth = (int) (480.0f * ((((float) width) / ((float) height)) / 1.5f));
-        renderer.resize(width, height, viewWidth, viewHeight);
-        if (started && fgolCanvas.instance != null) { // during the splash the loading thread is building the game
+        if (!viewLocked) viewWidth = (int) (480.0f * ((((float) width) / ((float) height)) / 1.5f));
+        float s = Math.min(width / (float) viewWidth, height / (float) viewHeight);
+        // same shape within 1% (the view width is a whole number, so 16:9 is 568 rather than 568.9 units): fill the
+        // window as at start-up instead of leaving 1-2 pixel bars
+        boolean sameShape = Math.abs((width / (float) height) / (viewWidth / (float) viewHeight) - 1f) < 0.01f;
+        boolean fill = !viewLocked || sameShape;
+        fitW = fill ? width : Math.round(viewWidth * s);
+        fitH = fill ? height : Math.round(viewHeight * s);
+        fitX = (width - fitW) / 2;
+        fitY = (height - fitH) / 2;
+        renderer.resize(width, height, viewWidth, viewHeight, fitX, fitY, fitW, fitH);
+        if (started && fgolCanvas.instance != null && !viewLocked) { // during the splash the loading thread builds the game
             fgolCanvas.instance.sizeChanged(viewWidth, viewHeight);
+            viewLocked = true;
         }
     }
+
+    /** Window position (logical units) to view units, through the fit rectangle. */
+    public float toViewX(float screenX) { return (screenX - fitX) * viewWidth / (float) fitW; }
+
+    public float toViewY(float screenY) { return (screenY - fitY) * viewHeight / (float) fitH; }
+
+    /** View units to a window position (logical units): test-mode mouse events. */
+    public float fromViewX(float viewX) { return fitX + viewX * fitW / (float) viewWidth; }
+
+    public float fromViewY(float viewY) { return fitY + viewY * fitH / (float) viewHeight; }
+
+    /** View units per window unit (mouse motion). */
+    public float viewPerScreenX() { return viewWidth / (float) fitW; }
+
+    public float viewPerScreenY() { return viewHeight / (float) fitH; }
 
     /** HD mode switch from the command line (PC --hd on|off); null = graphics.properties in the save folder. */
     public Boolean hdOverride = null;
@@ -162,6 +195,12 @@ public class GrabatronGame extends ApplicationAdapter {
         System.out.println("HD mode " + (com.fgol.platform.display.HdTextures.enabled ? "on" : "off")
                 + (com.fgol.platform.display.HdTextures.source == null ? " (no HD data found)" : ""));
     }
+
+    /** DEBUG_ONLY (debug keys, F9): save a DebugSnapshot of the next finished frame. */
+    volatile boolean snapshotRequested;
+
+    /** Set by the desktop launcher: F11 / Alt+Enter switch between windowed fullscreen and a window (WindowMode). */
+    public static Runnable windowToggle = null;
 
     /** Set by a launcher that brings its own input (Android): used instead of the PC control schemes. */
     public com.badlogic.gdx.InputProcessor platformInput = null;
@@ -220,6 +259,12 @@ public class GrabatronGame extends ApplicationAdapter {
             com.fgol.platform.display.HdTextures.enabled = was;
         }
         drawPadCursor();
+        drawSoftCrosshair();
+        if (snapshotRequested) { // DEBUG_ONLY (debug keys, F9)
+            snapshotRequested = false;
+            String name = DebugSnapshot.write(saveDir, glGraphics.drawList, renderer);
+            System.out.println("debug snapshot: " + name);
+        }
         if (test != null) {
             test.afterFrame();
         }
@@ -229,6 +274,27 @@ public class GrabatronGame extends ApplicationAdapter {
     }
 
     /** PC adapter overlay: the gamepad's menu cursor (a ring), drawn on top of the game's frame. */
+    private com.badlogic.gdx.graphics.Texture crossTex;
+    private com.badlogic.gdx.graphics.g2d.SpriteBatch crossBatch;
+
+    /** PC adapter overlay: the crosshair while the mouse holds the claw (the captured system cursor is hidden). */
+    private void drawSoftCrosshair() {
+        if (input == null || !input.softCrosshair()) return;
+        if (crossTex == null) {
+            com.badlogic.gdx.graphics.Pixmap pm = PcControls.crosshairPixmap();
+            crossTex = new com.badlogic.gdx.graphics.Texture(pm);
+            pm.dispose();
+            crossBatch = new com.badlogic.gdx.graphics.g2d.SpriteBatch();
+        }
+        int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+        Gdx.gl.glViewport(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight()); // whole window
+        crossBatch.getProjectionMatrix().setToOrtho2D(0, 0, w, h);
+        crossBatch.begin();
+        float x = input.crosshairX() - PcControls.cCrossHot, y = h - input.crosshairY() - PcControls.cCrossHot;
+        crossBatch.draw(crossTex, x, y, PcControls.cCrossSize, PcControls.cCrossSize);
+        crossBatch.end();
+    }
+
     private void drawPadCursor() {
         if (input == null || !input.padCursorVisible) return;
         cursorShapes.getProjectionMatrix().setToOrtho(0, viewWidth, viewHeight, 0, -1, 1);

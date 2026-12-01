@@ -76,6 +76,7 @@ public class GdxRenderer implements fgolImage.UploadListener {
     private float scaleX = 1.0f;
     private float scaleY = 1.0f;
     private int pixelWidth = 480;
+    private int offsetX, offsetY, fullWidth = 480, fullHeight = 320; // fit rectangle in the framebuffer (letterbox)
     private int pixelHeight = 320;
     private boolean loadingTextures = false;
     private long loadStartTime;
@@ -193,13 +194,28 @@ public class GdxRenderer implements fgolImage.UploadListener {
     public float scaleY() { return scaleY; }
 
     public void resize(int screenWidth, int screenHeight, int viewWidth, int viewHeight) {
-        int pw = screenWidth;
-        int ph = screenHeight;
+        resize(screenWidth, screenHeight, viewWidth, viewHeight, 0, 0, screenWidth, screenHeight);
+    }
+
+    /**
+     * PORT (PLATFORM_ADAPTER, 2026-12-01): the view drawn into the rectangle (fitX, fitY, fitW, fitH) of the window
+     * (logical units, y from the top) with black bars around it. The game's view size is fixed once it has laid itself
+     * out (TiledLevel and the screen layouts keep the width they started with), so a window whose shape changes later
+     * shows the same view scaled to fit instead of a misaligned one. The fit rectangle is the whole window normally.
+     */
+    public void resize(int screenWidth, int screenHeight, int viewWidth, int viewHeight, int fitX, int fitY, int fitW, int fitH) {
+        float bx = 1f, by = 1f;
         if (screenWidth == Gdx.graphics.getWidth() && screenHeight == Gdx.graphics.getHeight()
                 && Gdx.graphics.getBackBufferWidth() > 0 && Gdx.graphics.getBackBufferHeight() > 0) {
-            pw = Gdx.graphics.getBackBufferWidth();
-            ph = Gdx.graphics.getBackBufferHeight();
+            bx = Gdx.graphics.getBackBufferWidth() / (float) screenWidth;
+            by = Gdx.graphics.getBackBufferHeight() / (float) screenHeight;
         }
+        this.fullWidth = Math.round(screenWidth * bx);
+        this.fullHeight = Math.round(screenHeight * by);
+        int pw = Math.round(fitW * bx);
+        int ph = Math.round(fitH * by);
+        this.offsetX = Math.round(fitX * bx);
+        this.offsetY = fullHeight - ph - Math.round(fitY * by); // GL counts from the bottom
         this.pixelWidth = pw;
         this.pixelHeight = ph;
         this.viewWidth = viewWidth;
@@ -268,7 +284,7 @@ public class GdxRenderer implements fgolImage.UploadListener {
         if (HdTextures.active()) uploadOnePreloadedHdPage(); // HD preload (one page per frame)
         // State the original set once (onSurfaceCreated / onSurfaceChanged / initGLState); re-asserted per frame because
         // other libGDX code may share the context.
-        gl.glViewport(0, 0, pixelWidth, pixelHeight);
+        gl.glViewport(offsetX, offsetY, pixelWidth, pixelHeight);
         gl.glDisable(GL20.GL_DEPTH_TEST);
         gl.glDisable(GL20.GL_DITHER);
         gl.glDisable(GL20.GL_CULL_FACE);
@@ -279,8 +295,16 @@ public class GdxRenderer implements fgolImage.UploadListener {
         // DIVERGENCE: the original cleared (0.5, 0.5, 0.5, 1) once in onSurfaceCreated and never in onDrawFrame, so pixels
         // the game does not cover held undefined (device-dependent) content after the first swap. Here they are cleared
         // to that same grey every frame.
+        boolean boxed = offsetX != 0 || offsetY != 0 || pixelWidth != fullWidth || pixelHeight != fullHeight;
+        if (boxed) { // letterbox: black bars, the game's grey only inside the view
+            gl.glClearColor(0f, 0f, 0f, 1.0f);
+            gl.glClear(GL20.GL_COLOR_BUFFER_BIT | GL20.GL_DEPTH_BUFFER_BIT);
+            gl.glEnable(GL20.GL_SCISSOR_TEST);
+            gl.glScissor(offsetX, offsetY, pixelWidth, pixelHeight);
+        }
         gl.glClearColor(0.5f, 0.5f, 0.5f, 1.0f);
         gl.glClear(GL20.GL_COLOR_BUFFER_BIT | GL20.GL_DEPTH_BUFFER_BIT);
+        if (boxed) gl.glDisable(GL20.GL_SCISSOR_TEST);
         processImageUploadAndDeletions();
         if (this.vecPending != null) {
             last_blend_mode = -1;
@@ -636,7 +660,8 @@ public class GdxRenderer implements fgolImage.UploadListener {
         gl.glUniformMatrix4fv(p.getUniformLocation("u_proj"), 1, false, pixelProj.val, 0);
         gl.glUniform1i(p.getUniformLocation("u_tex"), 0);
         gl.glUniform4f(p.getUniformLocation("u_color"), curR, curG, curB, curA);
-        gl.glUniform4f(p.getUniformLocation("u_rect"), x, y, w, h);
+        // gl_FragCoord counts from the framebuffer corner, the rectangle from the view's corner: add the letterbox offset
+        gl.glUniform4f(p.getUniformLocation("u_rect"), x + offsetX, y + offsetY, w, h);
         gl.glUniform4f(p.getUniformLocation("u_crop"), ucr, vcr, wcr, hcr);
         gl.glUniform2f(p.getUniformLocation("u_texSize"), image.getWidth(), image.getHeight());
         gl.glUniform4f(p.getUniformLocation("u_clamp"), cx0, cy0, cx1, cy1);

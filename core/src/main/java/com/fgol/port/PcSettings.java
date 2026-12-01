@@ -33,6 +33,11 @@ public final class PcSettings {
      * first release after the claw goes down, so a grabbed object stays held until a second press and release.
      */
     public boolean singleReleaseThrow = true;
+    /**
+     * Debug keys (off by default): in gameplay F5 blue shield power-up, F6 ultimate power-up, F7 blue crystal; anywhere
+     * F8 HD textures on / off live, F9 snapshot of the frame (screenshot + draw list) to <saves>/debug.
+     */
+    public boolean debugKeys = false;
     /** Throw assist: multiplies mouse motion fed to the held claw finger (the game's swipe), for mouse speed / DPI. */
     public float throwScale = 1.0f;
     /** Seconds the keyboard takes to reach the target speed. */
@@ -87,6 +92,7 @@ public final class PcSettings {
         }
         if (!p.containsKey("keyboard.slowSpeed")) { p.setProperty("keyboard.slowSpeed", "" + s.slowSpeed); changed = true; }
         if (!p.containsKey("claw.singleReleaseThrow")) { p.setProperty("claw.singleReleaseThrow", "" + s.singleReleaseThrow); changed = true; }
+        if (!p.containsKey("debug.keys")) { p.setProperty("debug.keys", "" + s.debugKeys); changed = true; }
         if (!p.containsKey("claw.toggle")) { p.setProperty("claw.toggle", "" + s.clawToggle); changed = true; }
         if (!p.containsKey("mouse.throwScale")) { p.setProperty("mouse.throwScale", "" + s.throwScale); changed = true; }
         if (!p.containsKey("keyboard.ramp")) { p.setProperty("keyboard.ramp", "" + s.keyRamp); changed = true; }
@@ -103,6 +109,7 @@ public final class PcSettings {
         s.slowSpeed = clamp(parse(p.getProperty("keyboard.slowSpeed"), 0.4f), 0.1f, 1f);
         s.keyRamp = clamp(parse(p.getProperty("keyboard.ramp"), 0.15f), 0.01f, 1f);
         s.clawToggle = Boolean.parseBoolean(p.getProperty("claw.toggle").trim());
+        s.debugKeys = Boolean.parseBoolean(p.getProperty("debug.keys").trim());
         s.singleReleaseThrow = Boolean.parseBoolean(p.getProperty("claw.singleReleaseThrow").trim());
         s.throwScale = clamp(parse(p.getProperty("mouse.throwScale"), 1f), 0.25f, 4f);
         s.keySlow = keys(p, "key.slow");

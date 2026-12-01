@@ -56,7 +56,7 @@ public final class PcControls extends InputAdapter {
     private boolean fingerMoved, captured;
     private int weaponWait = -1, weaponSrc;
     // one-press throw: the claw finger's swallowed first release is spent right after the press
-    private int primeFinger = -1, primeStep;
+    private int primeFinger = -1;
 
     private final GrabatronGame game;
     private final PcSettings s;
@@ -99,8 +99,8 @@ public final class PcControls extends InputAdapter {
 
     /** Test mode only: a mouse event in view units ("" = move, "L+"/"L-"/"R+"/"R-" = button press / release). */
     void testMouse(int vx, int vy, String button) {
-        float sx = vx * (Gdx.graphics.getWidth() / (float) game.getViewWidth());
-        float sy = vy * (Gdx.graphics.getHeight() / (float) game.getViewHeight());
+        float sx = game.fromViewX(vx);
+        float sy = game.fromViewY(vy);
         int b = button.startsWith("R") ? Input.Buttons.RIGHT : Input.Buttons.LEFT;
         if (button.endsWith("+")) touchDown((int) sx, (int) sy, 0, b);
         else if (button.endsWith("-")) touchUp((int) sx, (int) sy, 0, b);
@@ -109,9 +109,9 @@ public final class PcControls extends InputAdapter {
     }
 
     // ------------------------------------------------------------------ helpers
-    private int viewX(int screenX) { return (int) (screenX / (Gdx.graphics.getWidth() / (float) game.getViewWidth())); }
+    private int viewX(int screenX) { return (int) game.toViewX(screenX); }
 
-    private int viewY(int screenY) { return (int) (screenY / (Gdx.graphics.getHeight() / (float) game.getViewHeight())); }
+    private int viewY(int screenY) { return (int) game.toViewY(screenY); }
 
     private static fgolCanvas canvas() { return fgolCanvas.instance; }
 
@@ -128,10 +128,6 @@ public final class PcControls extends InputAdapter {
         if (!was) {
             fingerDown[f] = true;
             canvas().pointerPressed(f, x, y);
-            if (s.singleReleaseThrow && ((1 << src) & CLAW_SRCS) != 0 && PcBridge.inGameplay() && !PcBridge.touchControls()) {
-                primeFinger = f; // spend the game's swallowed first release (see update)
-                primeStep = 0;
-            }
         } else {
             canvas().pointerDragged(f, x, y);
         }
@@ -169,7 +165,9 @@ public final class PcControls extends InputAdapter {
     private void clawFingerMotion(int sx, int sy) {
         int cf = PcBridge.clawFinger();
         if (!resyncMouse && (holders[cf] & 1) != 0 && mouseGameplay()) {
-            float kx = game.getViewWidth() / (float) Gdx.graphics.getWidth(), ky = game.getViewHeight() / (float) Gdx.graphics.getHeight();
+            crossX = PcSettings.clamp(crossX + (sx - lastScreenX), 0, Gdx.graphics.getWidth() - 1);
+            crossY = PcSettings.clamp(crossY + (sy - lastScreenY), 0, Gdx.graphics.getHeight() - 1);
+            float kx = game.viewPerScreenX(), ky = game.viewPerScreenY();
             fingerVX = PcSettings.clamp(fingerVX + (sx - lastScreenX) * kx * s.throwScale, -cFingerLimit, cFingerLimit);
             fingerVY = PcSettings.clamp(fingerVY + (sy - lastScreenY) * ky * s.throwScale, -cFingerLimit, cFingerLimit);
             move(cf, 0, Math.round(fingerVX), Math.round(fingerVY));
@@ -213,6 +211,8 @@ public final class PcControls extends InputAdapter {
             } else {
                 fingerVX = mouseX;
                 fingerVY = mouseY;
+                crossX = screenX;
+                crossY = screenY;
                 lastScreenX = screenX;
                 lastScreenY = screenY;
                 resyncMouse = false;
@@ -352,6 +352,20 @@ public final class PcControls extends InputAdapter {
         if (PcSettings.contains(s.keyBack, k)) { keyCode(true, 65536); return true; }
         if (PcSettings.contains(s.keyMenu, k)) { keyCode(true, 32768); return true; }
         if (k == Input.Keys.ENTER) { keyCode(true, 16); return true; }
+        // debug keys (debug.keys=true in controls.properties; off by default): pickups dropped at the ship
+        if (s.debugKeys && PcBridge.inGameplay()) {
+            if (k == Input.Keys.F5) { com.fgol.game.DebugBridge.dropPowerUp(false); return true; }
+            if (k == Input.Keys.F6) { com.fgol.game.DebugBridge.dropPowerUp(true); return true; }
+            if (k == Input.Keys.F7) { com.fgol.game.DebugBridge.dropCrystal(2); return true; }
+        }
+        if (s.debugKeys) {
+            if (k == Input.Keys.F8) { // HD textures on / off live (does not change graphics.properties)
+                com.fgol.platform.display.HdTextures.enabled = !com.fgol.platform.display.HdTextures.enabled;
+                System.out.println("debug: HD " + (com.fgol.platform.display.HdTextures.enabled ? "on" : "off"));
+                return true;
+            }
+            if (k == Input.Keys.F9) { game.snapshotRequested = true; return true; } // DebugSnapshot after this frame
+        }
         if (PcSettings.contains(s.keyClaw, k) && PcBridge.inGameplay()) {
             keyClaw = true;
             if (keyClawLocked) {
@@ -411,6 +425,10 @@ public final class PcControls extends InputAdapter {
     }
 
     private void toggleFullscreen() {
+        if (GrabatronGame.windowToggle != null) { // desktop launcher: windowed fullscreen <-> window, remembered
+            GrabatronGame.windowToggle.run();
+            return;
+        }
         if (Gdx.graphics.isFullscreen()) {
             Gdx.graphics.setWindowedMode(960, 640);
         } else {
@@ -543,21 +561,25 @@ public final class PcControls extends InputAdapter {
             else if (clawSeenOut && PcBridge.clawRetracting() && (mouseClawLocked || keyClawLocked)) releaseClaw();
         }
 
-        // One-press throw (owner request 2026-11-30): TILT mode ignores the first claw release after the claw leaves the
-        // ship (ObjPlayer.firstRelease), so on the phone a grabbed object stays held when the finger lifts and a second
-        // tap (with a swipe) throws it. Hold-and-release on PC: one frame after the claw starts down, the finger lifts
-        // for one frame (the release the game swallows) and touches again; the player's own release then counts:
-        // it drops / throws what is held, or pulls an empty claw up. Input only; the game rule is unchanged.
-        if (primeFinger >= 0) {
-            int f = primeFinger;
-            if (!play || (holders[f] & CLAW_SRCS) == 0 || canvas() == null) {
+        // One-press throw (owner requests 2026-11-30 / 2026-12-01): TILT mode ignores the first claw release after the
+        // claw leaves the ship (ObjPlayer.firstRelease), so on the phone a grabbed object stays held when the finger
+        // lifts and a second tap (with a swipe) throws it, while a quick tap drops the claw all the way and the game's
+        // auto-retract brings it back ~0.5 s later. On PC the ignored release is spent only when the claw GRABS
+        // something while the button is still held: the finger lifts for one frame (the release the game swallows, so
+        // the object stays held) and touches again, and the player's own release then drops / throws it. Taps and
+        // empty holds behave as on the phone. Input only; the game rule is unchanged.
+        if (canvas() != null) {
+            int cf2 = PcBridge.clawFinger();
+            if (primeFinger >= 0) {
+                // second frame: touch again, unless the player let go meanwhile (then their release already happened)
+                if (play && (holders[primeFinger] & CLAW_SRCS) != 0) {
+                    canvas().pointerPressed(primeFinger, fingerX[primeFinger], fingerY[primeFinger]);
+                }
                 primeFinger = -1;
-            } else if (++primeStep == 2) {
-                if (PcBridge.clawOut() && PcBridge.firstReleasePending()) canvas().pointerReleased(f, fingerX[f], fingerY[f]);
-                else primeFinger = -1;
-            } else if (primeStep == 3) {
-                canvas().pointerPressed(f, fingerX[f], fingerY[f]);
-                primeFinger = -1;
+            } else if (s.singleReleaseThrow && play && !PcBridge.touchControls() && (holders[cf2] & CLAW_SRCS) != 0
+                    && PcBridge.clawHolding() && PcBridge.firstReleasePending()) {
+                canvas().pointerReleased(cf2, fingerX[cf2], fingerY[cf2]); // swallowed by the game: the object stays held
+                primeFinger = cf2;
             }
         }
 
@@ -577,16 +599,81 @@ public final class PcControls extends InputAdapter {
         boolean wantCapture = mouseClaw && desktop() && !"steer".equals(s.mouseScheme) && testDt <= 0;
         if (wantCapture != captured) {
             Gdx.input.setCursorCatched(wantCapture);
+            if (!wantCapture) Gdx.input.setCursorPosition(Math.round(crossX), Math.round(crossY)); // no jump on release
             captured = wantCapture;
             resyncMouse = true;
         }
+        // the system hides a captured cursor: the game draws the crosshair itself meanwhile (GrabatronGame.render);
+        // in test mode the cursor is never captured, so it is drawn whenever the mouse holds the claw (screenshots)
+        softCross = mouseClaw && desktop() && (captured || testDt > 0);
 
-        // cursor shape: crosshair while the mouse works the claw in gameplay
-        Cursor.SystemCursor want = mouseGameplay() ? Cursor.SystemCursor.Crosshair : Cursor.SystemCursor.Arrow;
-        if (want != currentCursor && Gdx.app.getType() == com.badlogic.gdx.Application.ApplicationType.Desktop) {
-            Gdx.graphics.setSystemCursor(want);
-            currentCursor = want;
+        // cursor: a large, high-contrast crosshair while the mouse works the claw in gameplay (owner request 2026-12-01:
+        // the system crosshair was thin and black, lost on the dark sky and the desert); the arrow elsewhere
+        boolean wantCross = mouseGameplay();
+        if (desktop() && (currentCursor == null || wantCross != crossShown)) {
+            if (wantCross && crosshair() != null) {
+                Gdx.graphics.setCursor(crosshair);
+            } else {
+                Gdx.graphics.setSystemCursor(Cursor.SystemCursor.Arrow);
+            }
+            crossShown = wantCross;
+            currentCursor = Cursor.SystemCursor.Arrow; // marks "set at least once"
         }
+    }
+
+    private Cursor crosshair;
+    private boolean crossShown, crosshairFailed;
+
+    // drawn crosshair while the cursor is captured (claw held): position in window coordinates (logical, y down)
+    private float crossX, crossY;
+    private boolean softCross;
+
+    /** True while the game must draw the crosshair itself (the cursor is captured while the claw is held). */
+    public boolean softCrosshair() { return softCross; }
+
+    public float crosshairX() { return crossX; }
+
+    public float crosshairY() { return crossY; }
+
+    static final int cCrossSize = 64, cCrossHot = 32;
+
+    /** 64x64 crosshair: lime lines and ring with a black outline (visible on sky, desert and dark scenes), centre dot. */
+    static com.badlogic.gdx.graphics.Pixmap crosshairPixmap() {
+        final int n = cCrossSize, c = cCrossHot;
+        com.badlogic.gdx.graphics.Pixmap pm = new com.badlogic.gdx.graphics.Pixmap(n, n, com.badlogic.gdx.graphics.Pixmap.Format.RGBA8888);
+        pm.setBlending(com.badlogic.gdx.graphics.Pixmap.Blending.None);
+        pm.setColor(0, 0, 0, 0);
+        pm.fill();
+        for (int pass = 0; pass < 2; pass++) {
+            boolean outline = pass == 0;
+            int grow = outline ? 2 : 0; // black outline 2 px around the coloured shape
+            if (outline) pm.setColor(0f, 0f, 0f, 1f); else pm.setColor(0.45f, 1f, 0.1f, 1f); // lime
+            int half = 2 + grow; // line thickness 4 px (outline 8)
+            // four arms with a gap in the middle (the target stays visible)
+            pm.fillRectangle(c - 30 - grow, c - half, 20 + 2 * grow, 2 * half);
+            pm.fillRectangle(c + 10 - grow, c - half, 20 + 2 * grow, 2 * half);
+            pm.fillRectangle(c - half, c - 30 - grow, 2 * half, 20 + 2 * grow);
+            pm.fillRectangle(c - half, c + 10 - grow, 2 * half, 20 + 2 * grow);
+            // ring
+            for (int r = 13 - grow; r <= 15 + grow; r++) pm.drawCircle(c, c, r);
+            // centre dot
+            pm.fillCircle(c, c, 2 + grow);
+        }
+        return pm;
+    }
+
+    private Cursor crosshair() {
+        if (crosshair != null || crosshairFailed) return crosshair;
+        try {
+            com.badlogic.gdx.graphics.Pixmap pm = crosshairPixmap();
+            crosshair = Gdx.graphics.newCursor(pm, cCrossHot, cCrossHot);
+            pm.dispose();
+        } catch (Throwable t) {
+            crosshairFailed = true; // fall back to the system crosshair
+            System.err.println("custom crosshair: " + t);
+            try { Gdx.graphics.setSystemCursor(Cursor.SystemCursor.Crosshair); } catch (Throwable ignored) { }
+        }
+        return crosshair;
     }
 
     private float dz(float v) {

@@ -44,7 +44,7 @@ keyboard and gamepad stick don't fly in that mode.
 | Swing / throw what you hold | flick the mouse while holding the button, release mid-flick | right stick while holding |
 | Weapon | **right mouse button** or **F** (the claw lets go first if it is down) | right bumper |
 | Pause / back | Esc or Backspace | B or Start |
-| Fullscreen | F11 or Alt+Enter | |
+| Windowed fullscreen / window | F11 or Alt+Enter (the game starts in windowed fullscreen, or in a window if that's what you used last) | |
 
 You can change the keys, sensitivity, slow speed, throw strength, gamepad dead zone and rumble in
 `%APPDATA%\Grabatron\controls.properties`.
